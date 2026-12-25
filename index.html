@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brain Regatta</title>
+<meta name="description" content="A multiplayer brain-training game. Players create or join lobbies, then race sailing canoes across a lagoon by solving timed puzzles: patterns, number series, memory, mental rotation, deduction and shape sums. Open lobbies are listed for anyone to join, private ones use a code. Solo practice against bots. A Kids level has picture puzzles with no timer. Similar to a live quiz party game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* A lagoon canoe race: the sea is the page, the scene stays on screen, every right answer sails your boat forward. */
+:root{color-scheme:light dark;--sea:light-dark(#075f70,#04222d);--sea2:light-dark(#12909c,#0b4a5a);--sky1:light-dark(#7fd9e6,#081733);--sky2:light-dark(#fff1b8,#1f6076);--sun:light-dark(#ffd02e,#f4efd2);--isle1:light-dark(#8cc9bf,#17475a);--isle2:light-dark(#2f9a72,#0d3340);--title:light-dark(#04323d,#fff);
+--card:light-dark(#fff,#0c3946);--ink:light-dark(#06303a,#eefafa);--soft:light-dark(#e3f4f3,#134d5c);--line:light-dark(#9cc9cb,#33798a);--hot:#ff5136;--good:light-dark(#0b7a48,#6be3a4);--bad:light-dark(#c0261a,#ff9d8d);--foam:#e9fbfa}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--sea);color:var(--foam);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:26px}p{margin:0}
+.wrap{max-width:1120px;margin:auto;padding-inline:max(16px,4vw)}
+.card{background:var(--card);color:var(--ink);border-radius:20px;padding:clamp(16px,3vw,28px)}
+button,input,select{font:600 16px/1.2 Figtree,system-ui,sans-serif;min-height:46px;border-radius:12px;color:inherit}
+button{cursor:pointer;border:0;padding:10px 18px;background:var(--soft);color:var(--ink)}
+button.go{background:var(--hot);color:#2a0500;font-weight:800;box-shadow:0 4px 0 #b32c17}
+button.go:active{transform:translateY(3px);box-shadow:0 1px 0 #b32c17}
+button:disabled{opacity:.55;cursor:default}
+input,select{width:100%;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+label{display:grid;gap:6px;font-weight:600}
+.hint{font-size:14px;opacity:.85}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px max(16px,4vw);background:var(--sea);min-height:52px}
+#bar b{font:400 17px "Bowlby One",Impact,sans-serif}
+#sea{position:relative;overflow:hidden;background:linear-gradient(var(--sky1),var(--sky2) 55%);height:480px;transition:height .5s}
+#sea>svg.bg{position:absolute;inset:0;width:100%;height:100%}
+#water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(var(--sea2),var(--sea))}
+#hero{position:relative;z-index:1;padding-top:30px;color:var(--title)}
+#hero h1{font-size:clamp(38px,7vw,60px)}
+#hero p{font-size:18px;font-weight:600;max-width:34ch;margin:10px 0 18px}
+#boats{position:absolute;inset:0;z-index:2;pointer-events:none}
+.boat{position:absolute;transition:left 1.1s cubic-bezier(.3,.8,.3,1),top .5s;width:var(--w);left:calc(10px + (100% - var(--w) - 52px)*var(--p))}
+.boat svg{display:block;width:100%;overflow:visible;animation:bob 3s ease-in-out infinite alternate}
+.boat:nth-child(even) svg{animation-delay:-1.4s}
+@keyframes bob{from{transform:translateY(-2px) rotate(-1.5deg)}to{transform:translateY(2px) rotate(1.5deg)}}
+.boat span{position:absolute;bottom:0;left:calc(100% + 4px);white-space:nowrap;background:#04323d;color:#fff;font-size:13px;line-height:18px;font-weight:600;padding:0 8px;border-radius:9px}
+.boat.far span{left:auto;right:calc(100% + 4px)}
+.boat.me span{background:#ffd02e;color:#2b2100}
+#flag{position:absolute;right:14px;bottom:0;z-index:1;width:30px}
+</style>
+<header id="bar"><b>Brain Regatta</b><span class="hint" id="net" role="status">Connecting…</span></header>
+
+<section id="sea" aria-label="Lagoon race course">
+<svg class="bg" viewBox="0 0 1200 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<circle cx="900" cy="130" r="74" style="fill:var(--sun)"/><circle cx="900" cy="130" r="112" style="fill:var(--sun)" opacity=".22"/>
+<g fill="#fff" opacity=".5"><path d="M610 92q18-34 54-20q26-32 62-4q38-4 38 24z"/><path d="M1010 200q14-24 40-14q20-24 48-2q28-2 30 16z"/></g>
+<path style="fill:var(--isle1)" d="M0 260Q90 170 190 214Q260 140 360 222Q440 246 520 262H0zM700 262Q800 190 880 226Q980 150 1090 212Q1160 200 1200 230V262z"/>
+<path style="fill:var(--isle2)" d="M880 270Q960 214 1050 232Q1130 206 1200 224V270z"/>
+<g style="stroke:var(--isle2)" stroke-width="7" fill="none" stroke-linecap="round"><path d="M1060 236Q1052 190 1072 150"/><path d="M1110 230Q1120 196 1108 172"/></g>
+<g style="fill:var(--isle2)"><path d="M1072 152Q1040 128 1018 156Q1046 146 1072 152Q1050 160 1044 184Q1066 164 1072 152Q1094 160 1100 184Q1102 158 1072 152Q1102 134 1124 156Q1108 122 1072 152Q1066 122 1042 118Q1062 132 1072 152z"/><path d="M1108 174Q1086 158 1070 178Q1092 170 1108 174Q1094 184 1092 200Q1106 188 1108 174Q1124 182 1128 200Q1132 180 1108 174Q1130 160 1146 178Q1132 150 1108 174z"/></g>
+</svg>
+<div id="water"></div>
+<div id="hero" class="wrap"><h1>Brain Regatta</h1><p>Solve puzzles faster than your friends and sail your canoe home first.</p>
+<div class="row"><button class="go" id="create">Create a lobby</button><button id="solo">Practise solo</button></div></div>
+<svg id="flag" viewBox="0 0 30 90" aria-hidden="true"><path d="M4 0V90" stroke="#04323d" stroke-width="4"/><path d="M6 2H30V26H6z" fill="#fff"/><path d="M6 2h8v8H6zM22 2h8v8h-8zM14 10h8v8h-8zM6 18h8v8H6zM22 18h8v8h-8z" fill="#04323d"/></svg>
+<div id="boats"></div>
+</section>
+
+<p id="msg" role="alert" class="wrap" style="padding-block:12px;font-weight:600;background:#ffd02e;color:#2b2100;max-width:none" hidden></p>
+
+<main>
+<style>
+#home{padding-block:28px 56px;display:grid;gap:28px}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px}
+.two .card{display:grid;gap:18px;align-content:start}
+#sails{display:flex;flex-wrap:wrap;gap:8px}
+#sails button{width:46px;padding:0;border:3px solid transparent;background:var(--c)}
+#sails button[aria-pressed=true]{border-color:var(--ink)}
+#list{display:grid;gap:10px}
+.lob{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:12px 14px}
+.lob div{flex:1}.lob b{display:block;overflow-wrap:anywhere}
+.empty{background:var(--soft);border-radius:14px;padding:18px}
+#skills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;border-radius:20px;overflow:hidden}
+#skills div.s{background:var(--card);color:var(--ink);padding:20px;display:grid;gap:6px;align-content:start}
+#skills h3{font-size:18px}
+.meter{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.meter i{display:block;height:100%;background:var(--hot)}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}#skills{grid-template-columns:repeat(2,minmax(0,1fr))}#skills div.s{padding:14px}}
+</style>
+<section id="home" class="wrap">
+<div class="two">
+<div class="card"><h2>Your canoe</h2>
+<label for="nick">Name other players see<input id="nick" maxlength="16" autocomplete="off" placeholder="Pick a name"></label>
+<div><b style="font-weight:600">Sail colour</b><div id="sails" style="margin-top:6px"></div></div></div>
+<div class="card"><h2>Open lobbies</h2><div id="list"></div>
+<form id="codeform"><label for="code">Have a private code?</label><div class="row" style="flex-wrap:nowrap;margin-top:6px"><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="5-letter code"><button>Join</button></div></form></div>
+</div>
+<div><h2 style="margin-bottom:14px">Six skills, the kind IQ tests ask about</h2><div id="skills"></div>
+<p class="hint" style="margin-top:14px;max-width:70ch">Your results are kept on this device, over your last 20 puzzles of each kind. Kids races aren’t counted. Practice makes you sharper at these puzzles. This is a game, not an IQ test, and it doesn't give an IQ score.</p></div>
+</section>
+
+<style>
+#lobby,#done{padding-block:24px 56px}
+#lobby .two .card:first-child{order:0}
+#bigcode{font:400 44px/1 "Bowlby One",Impact,sans-serif;letter-spacing:.08em}
+#crew{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#crew li{display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}
+.dot{flex:none;width:18px;height:18px;border-radius:50%;background:var(--c)}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:480px){.set{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="lobby" class="wrap" hidden><div class="two">
+<div class="card"><h2 id="lname">Finding lobby…</h2>
+<div><span class="hint">Lobby code</span><div id="bigcode"></div></div>
+<button id="copy">Copy invite link</button>
+<input id="link" readonly aria-label="Invite link">
+<p class="hint">Send the link or the code to your friends. No account is needed.</p></div>
+<div class="card"><h2 id="crewh">Crew</h2><ul id="crew"></ul>
+<div class="set" id="hostset">
+<label for="sname">Lobby name<input id="sname" maxlength="28" autocomplete="off"></label>
+<label for="sopen">Who can find it<select id="sopen"><option value="1">Listed for everyone</option><option value="0">Code or link only</option></select></label>
+<label for="slvl">Difficulty<select id="slvl"><option value="3">Kids, no timer</option><option value="0">Calm</option><option value="1">Breezy</option><option value="2">Stormy</option></select></label>
+<label for="sn">Puzzles<select id="sn"><option>6</option><option>12</option><option>18</option></select></label>
+<label for="smix">Skill<select id="smix"></select></label></div>
+<p id="setline" class="hint"></p>
+<div class="row"><button class="go" id="start">Start the race</button><button class="leave">Leave</button></div></div>
+</div></section>
+
+<style>
+#race{padding-block:18px 48px}
+#race .card{display:grid;gap:16px}
+#qtop{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:600}
+#clock{height:10px;border-radius:5px;background:var(--soft);overflow:hidden}#clock i{display:block;height:100%;background:var(--hot);transition:width .25s linear}
+#qt{font-size:clamp(20px,3.4vw,27px)}
+#play{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:center}
+#stage{display:grid;place-items:center;min-height:220px;background:var(--soft);border-radius:16px;padding:14px;font-size:20px;text-align:center}
+#stage svg,.opt svg{display:block;width:100%;height:auto}
+#stage>svg{max-width:220px}
+.mx{display:grid;grid-template-columns:repeat(3,68px);gap:6px}.mx>*{background:var(--card);border-radius:8px;aspect-ratio:1;display:grid;place-items:center;font:400 30px "Bowlby One"}
+.ser{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.ser b{background:var(--card);border-radius:10px;padding:10px 13px;font-size:24px}
+.eq{display:grid;gap:8px;justify-items:start}.eq div{display:flex;align-items:center;gap:8px;font-weight:800;font-size:23px}.eq svg{width:34px!important}
+.clues{display:grid;gap:8px;text-align:start;list-style:none;margin:0;padding:0;font-weight:600}
+#opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opt{min-height:74px;background:var(--card);border:3px solid var(--line);font-size:22px;display:grid;place-items:center;padding:10px;overflow-wrap:anywhere}
+.opt svg{max-width:92px}.opt:hover:enabled{border-color:var(--hot)}.opt:disabled{opacity:1}
+.opt.y{border-color:var(--good);box-shadow:inset 0 0 0 3px var(--good)}.opt.n{border-color:var(--bad);border-style:dashed}
+#fb{min-height:48px}#fb b.y{color:var(--good)}#fb b.n{color:var(--bad)}
+@media(max-width:600px){#play{grid-template-columns:minmax(0,1fr);gap:14px}#stage{min-height:170px}.mx{grid-template-columns:repeat(3,58px)}.opt{min-height:60px}.opt svg{max-width:74px}}
+</style>
+<section id="race" class="wrap" hidden><div class="card">
+<div id="qtop"><span id="qn"></span><span id="qk"></span></div>
+<div id="clock"><i></i></div>
+<h2 id="qt" aria-live="polite"></h2>
+<div id="play"><div id="stage"></div><div id="opts"></div></div>
+<div id="fb" role="status"></div>
+<div class="row"><button class="go" id="next" hidden>Next puzzle</button><button class="leave">Leave race</button></div>
+</div></section>
+
+<style>
+#rank{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#rank li{display:grid;grid-template-columns:28px 18px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--soft);font-weight:600}
+#rank li:first-child{background:#ffd02e;color:#2b2100;font-size:20px;font-weight:800}
+#mine{display:grid;gap:10px}#mine div.r{display:grid;grid-template-columns:130px 1fr 44px;gap:10px;align-items:center}
+</style>
+<section id="done" class="wrap" hidden><div class="two">
+<div class="card"><h2 id="win"></h2><ol id="rank"></ol></div>
+<div class="card"><h2>Your race by skill</h2><div id="mine"></div>
+<p class="hint" id="donewait"></p>
+<div class="row"><button class="go" id="again">Race again</button><button id="tolobby">Change settings</button><button class="leave">Leave</button></div></div>
+</div></section>
+</main>
+
+<script>
+/* Live connection to server.js: shares this player's state and hears everyone else's. */
+const liveRoom=(()=>{let ws,id='me',on=false,mine={},others=new Map(),wait=1000;const heard=[],conn=[];
+ const peers=()=>[{peer:id,sameTab:true,kind:'viewer',presence:mine},...[...others].map(([peer,presence])=>({peer,sameTab:false,kind:'viewer',presence}))];
+ let due=false;const tell=()=>{if(due)return;due=true;setTimeout(()=>{due=false;heard.forEach(f=>f({peers:peers()}))},15)};
+ const send=()=>{if(on&&ws.readyState==1)ws.send(JSON.stringify(mine))};
+ const setOn=v=>{if(on!=v){on=v;conn.forEach(f=>f(v))}};
+ const open=()=>{ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/live');
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='hi'){id=m.id;others=new Map(m.peers);wait=1000;setOn(true);send()}else if(m.t=='p')others.set(m.id,m.p);else if(m.t=='bye')others.delete(m.id);tell()};
+  ws.onclose=()=>{others.clear();setOn(false);tell();setTimeout(open,wait);wait=Math.min(wait*2,15000)}};
+ open();
+ return{peers,connected:()=>on,onPeers(f){heard.push(f);tell()},onConnection(f){conn.push(f);setTimeout(()=>f(on),0)},
+  async presence(patch){for(const k in patch)if(patch[k]===null)delete mine[k];else mine[k]=structuredClone(patch[k]);mine={...mine};send();tell()}}})();
+{
+const SITE=location.origin+'/';
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const COL=['#ff5136','#ffd02e','#ffffff','#7a4bd0','#f77fb5','#1f9d63','#2f6fe0','#f58a1f'];
+const MAX=8,SHOW=6500;
+const K={matrix:['Patterns','Find the missing tile in a grid',30],series:['Number trails','Work out the rule, name the next number',30],memory:['Memory','Hold a pattern in mind after it vanishes',22],rotate:['Rotation','Turn a shape in your head',25],logic:['Deduction','Put people in order from clues',35],sums:['Shape sums','Find the number each shape hides',35]};
+const KS=Object.keys(K);
+
+/* ---------- seeded puzzles: every player builds the same one from the lobby seed ---------- */
+function rng(s){let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);
+ return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const tools=r=>{const int=(a,b)=>a+Math.floor(r()*(b-a+1)),shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=int(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};return{r,int,shuf,pick:a=>a[int(0,a.length-1)]}};
+const SH={circle:(x,y,s)=>`<circle cx="${x}" cy="${y}" r="${s}"/>`,square:(x,y,s)=>`<rect x="${x-s*.88}" y="${y-s*.88}" width="${s*1.76}" height="${s*1.76}"/>`,triangle:(x,y,s)=>`<path d="M${x} ${y-s}L${x+s} ${y+s*.8}H${x-s}z"/>`,diamond:(x,y,s)=>`<path d="M${x} ${y-s*1.15}L${x+s*.9} ${y}L${x} ${y+s*1.15}L${x-s*.9} ${y}z"/>`,cross:(x,y,s)=>{const a=s*.36;return`<path d="M${x-a} ${y-s}h${2*a}v${s-a}h${s-a}v${2*a}h${a-s}v${s-a}h${-2*a}v${a-s}h${a-s}v${-2*a}h${s-a}z"/>`}};
+const tile=(sh,n,f)=>{const P={1:[[30,30,17]],2:[[16,30,10.5],[44,30,10.5]],3:[[30,16,10],[16,43,10],[44,43,10]]}[n];
+ return`<svg viewBox="0 0 60 60" aria-hidden="true"><g fill="${f==1?'none':'currentColor'}" fill-opacity="${f==2?.35:1}" stroke="currentColor" stroke-width="3">${P.map(p=>SH[sh](...p)).join('')}</g></svg>`};
+const grid=(cells,n)=>`<svg viewBox="0 0 ${n*20} ${n*20}" aria-hidden="true">${Array.from({length:n*n},(_,i)=>`<rect x="${i%n*20+1}" y="${(i/n|0)*20+1}" width="18" height="18" rx="3" ${cells.includes(i)?'fill="#ff5136"':'fill="currentColor" fill-opacity=".14"'}/>`).join('')}</svg>`;
+const poly=c=>{const X=Math.max(...c.map(p=>p[0]))+1,Y=Math.max(...c.map(p=>p[1]))+1,m=Math.max(X,Y);return`<svg viewBox="${-(m-X)*10} ${-(m-Y)*10} ${m*20} ${m*20}" aria-hidden="true">${c.map(p=>`<rect x="${p[0]*20+.7}" y="${p[1]*20+.7}" width="18.6" height="18.6" rx="2" fill="currentColor"/>`).join('')}</svg>`};
+const norm=c=>{const x=Math.min(...c.map(p=>p[0])),y=Math.min(...c.map(p=>p[1]));return c.map(p=>[p[0]-x,p[1]-y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1])};
+const turn=(c,k)=>{while(k--)c=c.map(([x,y])=>[-y,x]);return norm(c)},flip=c=>norm(c.map(([x,y])=>[-x,y]));
+
+/* mix(right, wrongs): four different answers in a seeded order */
+function mix(t,right,make){const o=[right];let g=0;while(o.length<4&&g++<400){const w=make(g);if(w!=null&&!o.includes(w))o.push(w)}const s=t.shuf(o);return[s,s.indexOf(right)]}
+const GEN={
+series(t,d){let a,why,s=[];const k=d==0?t.pick(['add','sub']):d==1?t.pick(['grow','dbl','add2']):t.pick(['two','fib','dbl1','sq']);
+ if(k=='add'){const x=t.int(2,20),p=t.int(3,9);for(let i=0;i<6;i++)s.push(x+i*p);why=`Add ${p} each time.`}
+ if(k=='sub'){const p=t.int(3,9),x=p*6+t.int(5,30);for(let i=0;i<6;i++)s.push(x-i*p);why=`Take away ${p} each time.`}
+ if(k=='grow'){let x=t.int(1,12),p=t.int(1,4),g=t.int(1,3);why=`The jump grows by ${g} each time, starting at ${p}.`;for(let i=0;i<6;i++){s.push(x);x+=p;p+=g}}
+ if(k=='dbl'){let x=t.int(2,7);for(let i=0;i<6;i++){s.push(x);x*=2}why='Each number is double the last.'}
+ if(k=='add2'){const p=t.int(4,9),m=t.int(1,3);let x=t.int(2,15);for(let i=0;i<6;i++){s.push(x);x+=i%2?-m:p}why=`Add ${p}, then take away ${m}, and repeat.`}
+ if(k=='two'){const x=t.int(1,9),p=t.int(2,5),y=t.int(20,40),m=t.int(2,5);for(let i=0;i<8;i++)s.push(i%2?y-(i>>1)*m:x+(i>>1)*p);why=`Two trails take turns: one adds ${p}, the other takes away ${m}.`}
+ if(k=='fib'){s=[t.int(1,5),t.int(2,7)];while(s.length<7)s.push(s.at(-1)+s.at(-2));why='Each number is the sum of the two before it.'}
+ if(k=='dbl1'){let x=t.int(1,5);const c=t.pick([-1,1,2,3]);if(c<0)x+=2;for(let i=0;i<6;i++){s.push(x);x=x*2+c}why=`Double it, then ${c<0?'take away 1':'add '+c}.`}
+ if(k=='sq'){const o=t.int(1,3),c=t.int(-1,4);for(let i=0;i<6;i++)s.push((i+o)**2+c);why=`The jumps are odd numbers, each 2 bigger than the last.`}
+ a=s.pop();const st=Math.max(2,Math.abs(a-s.at(-1)));const[o,i]=mix(t,a,()=>{const w=a+t.pick([-2,-1,1,2,3,-3,st,-st,10]);return w<0?null:w});
+ return{t:'What number comes next?',stage:`<div class="ser">${s.map(x=>`<b>${x}</b>`).join('')}<b>?</b></div>`,o,i,lab:o,why}},
+matrix(t,d){const sh=t.shuf(Object.keys(SH)).slice(0,3),ct=t.shuf([1,2,3]),fl=t.shuf([0,1,2]);
+ const R={row:(r,c)=>r,col:(r,c)=>c,a:(r,c)=>(r+c)%3,b:(r,c)=>(r+2*c)%3};
+ const [rs,rc,rf]=d==0?t.pick([['row','col',0],['col','row',0]]):d==1?t.pick([['a','row',0],['a',0,'col'],['row','a',0]]):t.pick([['a','b','row'],['b','a','col'],['a','row','b']]);
+ const at=(r,c)=>[rs?R[rs](r,c):0,rc?R[rc](r,c):0,rf?R[rf](r,c):0],dr=v=>tile(sh[v[0]],ct[v[1]],fl[v[2]]);let h='';
+ for(let r=0;r<3;r++)for(let c=0;c<3;c++)h+=r==2&&c==2?'<span>?</span>':`<span>${dr(at(r,c))}</span>`;
+ const A=at(2,2),W=['shape','number','shading'],say=(n,x)=>!x?'':x=='row'?`Each row keeps one ${n}.`:x=='col'?`Each column keeps one ${n}.`:`Every row and column has each ${n} once.`;
+ const act=[0,1,2].filter(j=>[rs,rc,rf][j]);
+ const[k,i]=mix(t,A.join(''),g=>{const v=[...A];for(const j of act)if(t.r()<(g>200?.9:.55))v[j]=t.int(0,2);return v.join('')});
+ const nm=v=>`${ct[v[1]]} ${sh[v[0]]}, ${['solid','outline','pale'][fl[v[2]]]}`;
+ return{t:'Which tile fits the gap?',stage:`<div class="mx">${h}</div>`,o:k.map(x=>dr([...x].map(Number))),lab:k.map(x=>nm([...x].map(Number))),i,why:[say(W[0],rs),say(W[1],rc),say(W[2],rf)].filter(Boolean).join(' ')}},
+memory(t,d){const n=d==2?5:4,m=[5,6,8][d],all=t.shuf([...Array(n*n).keys()]),A=all.slice(0,m).sort((a,b)=>a-b);
+ const[k,i]=mix(t,A.join(),()=>{const v=[...A];for(let j=0;j<(d?1:2);j++)v[t.int(0,m-1)]=t.pick(all.slice(m));return new Set(v).size<m?null:v.sort((a,b)=>a-b).join()});
+ return{t:'Remember this pattern',t2:'Which pattern did you see?',flash:[3500,3000,3200][d],stage:grid(A,n),o:k.map(x=>grid(x.split(',').map(Number),n)),lab:k.map((_,j)=>'Pattern '+(j+1)),i,why:'The matching pattern is outlined.'}},
+rotate(t,d){let c;for(;;){c=[[0,0]];while(c.length<5+d){const[x,y]=t.pick(c),[a,b]=t.pick([[1,0],[-1,0],[0,1],[0,-1]]);if(!c.some(p=>p[0]==x+a&&p[1]==y+b))c.push([x+a,y+b])}
+  c=norm(c);if(new Set([0,1,2,3].flatMap(k=>[turn(c,k),turn(flip(c),k)]).map(x=>x.join())).size==8)break}
+ const key=x=>JSON.stringify(x),[k,i]=mix(t,key(turn(c,t.int(1,3))),()=>key(turn(flip(c),t.int(0,3))));
+ return{t:'Which one is the same shape, only turned?',stage:poly(c),o:k.map(x=>poly(JSON.parse(x))),lab:k.map((_,j)=>'Shape '+(j+1)),i,why:'The other three are mirror images.'}},
+logic(t,d){const n=d==2?5:4,p=t.shuf(['Mere','Tom','Asha','Leo','Ruth','Sami','Nina','Joe']).slice(0,n),[hi,lo,top,bot]=t.pick([['faster','slower','fastest','slowest'],['taller','shorter','tallest','shortest'],['older','younger','oldest','youngest']]);
+ const cl=[];for(let i=0;i<n-1;i++)cl.push(d&&t.r()<.5?`${p[i+1]} is ${lo} than ${p[i]}.`:`${p[i]} is ${hi} than ${p[i+1]}.`);
+ const w=d==0?t.pick([0,n-1]):d==1?t.pick([0,1,n-1]):t.pick([1,2,3]),q=w==0?`Who is the ${top}?`:w==n-1?`Who is the ${bot}?`:w==1?`Who is second ${top}?`:w==n-2?`Who is second ${bot}?`:'Who is in the middle?';
+ const[o,i]=mix(t,p[w],()=>t.pick(p));return{t:q,stage:`<ul class="clues">${t.shuf(cl).map(x=>`<li>${x}</li>`).join('')}</ul>`,o,lab:o,i,why:`From ${top} to ${bot}: ${p.join(', ')}.`}},
+sums(t,d){const S=t.shuf(Object.keys(SH)).slice(0,3),v=[t.int(2,9),t.int(2,9+d*2),t.int(2,9+d*3)],s=i=>tile(S[i],1,0);
+ const line=(a,ans)=>`<div>${a.map(s).join('<span>+</span>')}<span>= ${ans??'?'}</span></div>`,sum=a=>a.reduce((x,i)=>x+v[i],0);
+ const L=d==0?[[0,0],[0,1]]:d==1?[[0,0],[0,1],[1,2]]:[[0,0,0],[0,1,1],[1,2]],Q=d==0?[1]:d==1?[2]:t.pick([[2,0],[2,2]]),A=sum(Q);
+ const[o,i]=mix(t,A,()=>{const w=A+t.int(-5,5);return w<1?null:w});
+ return{t:'What replaces the question mark?',stage:`<div class="eq">${L.map(a=>line(a,sum(a))).join('')}${line(Q)}</div>`,o,lab:o,i,why:S.slice(0,d?3:2).map((x,j)=>`${x} = ${v[j]}`).join(', ')+'.'}}};
+/* Kids level: pictures, numbers to 10, no timer */
+const KID={matrix:'Patterns',series:'Counting',memory:'Memory',rotate:'Matching',logic:'Odd one out',sums:'Adding'},LV=['Calm','Breezy','Stormy','Kids'];
+const label=(k,l)=>l==3?KID[k]:K[k][0],TINT={circle:'#ff5136',square:'#2f6fe0',triangle:'#ffd02e',diamond:'#1f9d63',cross:'#f77fb5'};
+const pic=(list,per=list.length,sz=14)=>{const w=Math.min(per,list.length)*36,h=Math.ceil(list.length/per)*36;return`<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><g stroke="currentColor" stroke-width="2">${list.map((x,i)=>`<g fill="${TINT[x]}">${SH[x](i%per*36+18,(i/per|0)*36+18,sz)}</g>`).join('')}</g></svg>`};
+const KIDGEN={
+matrix(t){const a=t.shuf(Object.keys(SH)),u=t.pick([[0,1],[0,1,2],[0,0,1],[0,1,1]]),L=Array.from({length:7},(_,i)=>a[u[i%u.length]]),A=L.pop(),o=t.shuf(a.slice(0,4));
+ return{t:'What comes next?',stage:`<div class="ser">${L.map(x=>`<span style="width:44px">${pic([x])}</span>`).join('')}<b>?</b></div>`,o:o.map(x=>pic([x])),lab:o,i:o.indexOf(A),why:'The pattern repeats.'}},
+series(t){const a=t.int(2,10),x=t.pick(Object.keys(SH)),[o,i]=mix(t,a,()=>{const w=a+t.int(-3,3);return w<1||w>10?null:w});return{t:'How many?',stage:pic(Array(a).fill(x),Math.min(a,5)),o,lab:o,i,why:`There are ${a}.`}},
+memory(t){const all=t.shuf([...Array(9).keys()]),A=all.slice(0,2+t.int(0,1)).sort((a,b)=>a-b),[k,i]=mix(t,A.join(),()=>t.shuf([...Array(9).keys()]).slice(0,A.length).sort((a,b)=>a-b).join());
+ return{t:'Look and remember',t2:'Which one did you see?',flash:4500,stage:grid(A,3),o:k.map(x=>grid(x.split(',').map(Number),3)),lab:k.map((_,j)=>'Picture '+(j+1)),i,why:'The one you saw has the green box.'}},
+rotate(t){const a=t.shuf(Object.keys(SH)).slice(0,3),[k,i]=mix(t,a.join(),()=>t.shuf(a).join());return{t:'Find the same one',stage:pic(a),o:k.map(x=>pic(x.split(','))),lab:k.map(x=>x.replace(/,/g,', ')),i,why:'The matching one has the green box.'}},
+logic(t){const[a,b]=t.shuf(Object.keys(SH)),i=t.int(0,3);if(t.r()<.5)return{t:'Which one is different?',stage:'',o:[0,1,2,3].map(j=>pic([j==i?b:a])),lab:[0,1,2,3].map(j=>j==i?b:a),i,why:'The others are all the same.'};
+ const z=t.shuf([5,8,11,15]),big=t.r()<.5,v=big?15:5;return{t:big?'Which one is the biggest?':'Which one is the smallest?',stage:'',o:z.map(n=>pic([a],1,n)),lab:z.map(n=>'Size '+([5,8,11,15].indexOf(n)+1)),i:z.indexOf(v),why:big?'The biggest one has the green box.':'The smallest one has the green box.'}},
+sums(t){const a=t.int(1,5),b=t.int(1,5),x=t.pick(Object.keys(SH)),A=a+b,[o,i]=mix(t,A,()=>{const w=A+t.int(-3,3);return w<1||w>10?null:w}),g=n=>`<div style="width:${n*32}px">${pic(Array(n).fill(x))}</div>`;
+ return{t:'How many altogether?',stage:`<div style="display:grid;gap:6px;justify-items:center;font-weight:800;font-size:26px">${g(a)}<div>+</div>${g(b)}</div>`,o,lab:o,i,why:`${a} and ${b} make ${A}.`}}};
+function kindAt(S,q){if(S.mix!='all')return S.mix;return tools(rng(S.seed+'k'+(q/6|0))).shuf(KS)[q%6]}
+function puzzle(S,q){const kind=kindAt(S,q);if(S.lvl==3)return{kind,d:0,...KIDGEN[kind](tools(rng(S.seed+':'+q+kind)))};const d=Math.min(2,Math.max(0,S.lvl+(q>=S.n*2/3?1:0)-(q<S.n/4&&S.lvl==2?1:0)));
+ return{kind,d,...GEN[kind](tools(rng(S.seed+':'+q+kind)),d)}}
+self.__puzzle=puzzle;
+
+/* ---------- state ---------- */
+const store=(k,v,b)=>{try{b=self[b||'localStorage'];if(v===undefined)return JSON.parse(b.getItem(k));b.setItem(k,JSON.stringify(v))}catch{return null}};
+const clean=(s,n)=>String(s??'').replace(/[\p{C}]/gu,'').trim().slice(0,n);
+const prof=store('br-me')||{},log=store('br-log')||{};
+const me={nick:clean(prof.nick,16),c:prof.c??Math.floor(Math.random()*8),code:null,j:0,s:0,sc:0,aq:-1,rt:0,host:null};
+let room=null,netState='wait',solo=false,S=null,Q=null,key='',t0=0,lastHost=0,hist=[],picked=null,scr='home',joinT=0,flashing=false;
+const now=()=>performance.now(),num=(x,a,b)=>Math.min(b,Math.max(a,Number(x)||0));
+const nick=()=>me.nick||'Sailor';
+function push(){save();if(!room)return;const on=me.code&&!solo;
+ room.presence({nick:nick(),c:me.c,code:on?me.code:null,j:me.j,s:me.s,sc:me.sc,aq:me.aq,rt:me.rt,host:on&&me.host?me.host:null}).catch(()=>{})}
+function save(){store('br-run',me.code&&!solo?{code:me.code,s:me.s,sc:me.sc,aq:me.aq,rt:me.rt,j:me.j,host:me.host,hist}:null,'sessionStorage')}
+function okHost(h){if(!h||typeof h!='object'||!['wait','ask','show','done'].includes(h.ph))return null;
+ return{name:clean(h.name,28)||'Lobby',open:!!h.open,ep:num(h.ep,0,1e6),ph:h.ph,seed:num(h.seed,0,1e10),n:[6,12,18].includes(h.n)?h.n:12,lvl:Math.round(num(h.lvl,0,3)),mix:KS.includes(h.mix)?h.mix:'all',q:Math.floor(num(h.q,0,17))}}
+function others(){return(room?room.peers():[]).filter(p=>!p.sameTab&&p.kind=='viewer').map(p=>{const x=p.presence||{};return{id:p.peer,nick:clean(x.nick,16)||'Sailor',c:Math.floor(num(x.c,0,7)),code:typeof x.code=='string'?x.code:null,j:num(x.j,0,1e15),s:num(x.s,0,1e10),sc:num(x.sc,0,1e4),aq:num(x.aq,-1,99),rt:num(x.rt,0,99),host:okHost(x.host)}})}
+const myId=()=>room?.peers().find(p=>p.sameTab)?.peer||'~';
+function bots(){if(!S||S.ph=='wait')return['Coral','Reef','Tide'].map((n,i)=>({id:'b'+i,nick:n+' (bot)',c:(me.c+2+i*2)%8,sc:0,rt:0,s:S?.seed,aq:-1,j:9e15+i}));
+ return['Coral','Reef','Tide'].map((n,i)=>{let sc=0,rt=0,aq=-1;const kid=S.lvl==3,skill=(kid?[.6,.5,.4]:[.8,.65,.5])[i];for(let q=0;q<=S.q;q++){const r=rng(S.seed+n+q),ok=r()<skill,at=.25+r()*.6;if(q<S.q||S.ph!='ask'||(now()-t0)/1000>at*(kid?20:K[kindAt(S,q)][2])){aq=q;if(ok){rt++;sc+=kid?150:100+Math.round(50*(1-at))}}}return{id:'b'+i,nick:n+' (bot)',c:(me.c+2+i*2)%8,sc,rt,aq,s:S.seed,j:9e15+i}})}
+function mates(){const m={...me,nick:nick(),id:myId(),mine:true};return(solo?[m,...bots()]:[m,...others().filter(p=>p.code&&p.code==me.code)]).sort((a,b)=>a.j-b.j||(a.id<b.id?-1:1))}
+const scoreOf=p=>S&&p.s==S.seed?p.sc:0;
+
+/* ---------- lobby flow ---------- */
+function hostSet(patch){me.host={...me.host,...patch};push();sync()}
+const newCode=()=>Array.from({length:5},()=>'abcdefghjkmnpqrstuvwxyz'[Math.floor(Math.random()*23)]).join('');
+function fresh(){me.sc=0;me.aq=-1;me.rt=0;me.s=0;hist=[];key='';S=null}
+function say(t){$('msg').textContent=t||'';$('msg').hidden=!t}
+function create(){say();if(!room){say(netState=='wait'?'Still connecting. Try again in a moment.':'Lobbies need a live connection. Practise solo works now.');return}
+ fresh();solo=false;me.code=newCode();me.j=Date.now();me.host={name:nick()+'’s lobby',open:false,ep:1,ph:'wait',seed:0,n:12,lvl:1,mix:'all',q:0};location.hash='join-'+me.code;push();sync()}
+function join(c){c=String(c).toLowerCase().replace(/[^a-z]/g,'');if(c.length!=5){say('Lobby codes have 5 letters.');return}
+ if(c==me.code)return;say();const r=store('br-run',undefined,'sessionStorage');fresh();solo=false;me.host=null;me.code=c;me.j=Date.now();joinT=now();
+ if(r?.code==c){me.s=r.s;me.sc=r.sc;me.aq=r.aq;me.rt=r.rt;me.j=r.j;hist=r.hist||[];me.back=okHost(r.host)}else me.back=null;
+ location.hash='join-'+c;push();sync()}
+function leave(m){me.code=null;me.host=null;solo=false;fresh();store('br-run',null,'sessionStorage');if(location.hash)location.hash='';push();say(m);show('home');draw();home()}
+function goSolo(){say();fresh();solo=true;me.code='solo';me.j=0;me.host={name:'Solo practice',open:false,ep:1,ph:'wait',seed:0,n:12,lvl:1,mix:'all',q:0};push();sync()}
+const seed=()=>1+Math.floor(Math.random()*1e9);
+
+/* The host's presence carries the race. Highest epoch wins, so a takeover beats a host that went quiet. */
+function sync(){if(!me.code){home();draw();return}
+ let best=me.host?{id:myId(),host:me.host,mine:true}:null;
+ if(!solo)for(const p of others())if(p.code==me.code&&p.host&&(!best||p.host.ep>best.host.ep||p.host.ep==best.host.ep&&p.id<best.id))best=p;
+ if(best&&!best.mine&&me.host){me.host=null;push()}
+ if(best){lastHost=now();if(!S&&!me.host&&!me.back&&mates().findIndex(p=>p.mine)>=MAX){leave('That lobby is full.');return}S=best.host;me.back=null}
+ if(S){const k=[S.seed,S.ph,S.q].join();if(k!=key){key=k;t0=now();phase()}}
+ else show('lobby');
+ lobby();draw();status()}
+function phase(){
+ if(S.ph=='wait'){show('lobby');return}
+ if(S.ph=='done'){finish();return}
+ if(me.s!=S.seed){me.s=S.seed;me.sc=0;me.aq=-1;me.rt=0;hist=[];push()}
+ if(S.ph=='ask'||!Q||Q.id!=S.seed+':'+S.q){ask()}
+ if(S.ph=='show')reveal()}
+function ask(){Q=puzzle(S,S.q);Q.id=S.seed+':'+S.q;Q.lim=(S.lvl==3?600:K[Q.kind][2])+(Q.flash||0)/1000;picked=me.aq>=S.q?-1:null;show('race');
+ $('qn').textContent=`Puzzle ${S.q+1} of ${S.n}`;$('qk').textContent=label(Q.kind,S.lvl);$('clock').hidden=S.lvl==3;$('stage').hidden=!Q.stage;$('opts').style.gridColumn=Q.stage?'':'1/-1';$('qt').textContent=Q.t;$('fb').textContent='';$('next').hidden=true;
+ $('stage').innerHTML=Q.stage;$('opts').innerHTML='';flashing=!!Q.flash;
+ if(Q.flash){const id=Q.id;setTimeout(()=>{if(Q?.id==id&&flashing)unflash()},Q.flash)}else options()}
+function unflash(){flashing=false;$('qt').textContent=Q.t2;$('stage').innerHTML='<b>Pattern hidden</b>';options()}
+function options(){$('opts').innerHTML=Q.o.map((o,i)=>`<button class="opt" data-i="${i}" aria-label="${esc(Q.lab[i])}">${o}</button>`).join('');if(picked!=null)mark()}
+function answer(i){if(!Q||!S||S.ph!='ask'||picked!=null||flashing||!Q.o[i])return;
+ const left=Math.max(0,1-(now()-t0)/1000/Q.lim);picked=i;tally(i==Q.i,left);mark();status();draw()}
+function tally(ok,left){me.aq=S.q;if(ok){me.sc+=S.lvl==3?150:100+Math.round(50*left);me.rt++}hist.push([Q.kind,ok?1:0]);if(S.lvl!=3){log[Q.kind]=[...(log[Q.kind]||[]),ok?1:0].slice(-20);store('br-log',log)}push()}
+function mark(){for(const b of $('opts').children){const i=+b.dataset.i;b.disabled=true;b.classList.toggle('y',i==Q.i);b.classList.toggle('n',i==picked&&i!=Q.i)}if(Q.flash)$('stage').innerHTML=Q.stage}
+function reveal(){if(flashing)unflash();if(picked==null){picked=-1;if(me.aq<S.q)tally(false,0)}mark();status()}
+function status(){if(!S||scr!='race'||picked==null)return;const ok=picked==Q.i,wait=S.ph=='ask'?mates().filter(p=>!(p.s==S.seed&&p.aq>=S.q)).length:0;
+ const h=`<b class="${ok?'y':'n'}">${ok?'Correct.':picked<0?'No answer.':'Not this time.'}</b> ${esc(Q.why)}${wait&&!solo?` <span class="hint">Waiting for ${wait} more.</span>`:''}`;
+ if($('fb').dataset.h!=h||!$('fb').innerHTML){$('fb').innerHTML=h;$('fb').dataset.h=h}
+ $('next').hidden=!(solo||me.host&&S.lvl==3);$('next').textContent=!solo&&S.ph=='ask'?'Don’t wait, move on':S.q+1<S.n?'Next puzzle':'See results'}
+function advance(){hostSet(S.q+1<S.n?{ph:'ask',q:S.q+1}:{ph:'done'})}
+function finish(){show('done');if(me.s!=S.seed){me.s=S.seed;me.sc=0;me.rt=0;hist=[]}save();
+ $('mine').innerHTML=KS.map(k=>{const h=hist.filter(x=>x[0]==k);return h.length?`<div class="r"><b>${label(k,S.lvl)}</b><div class="meter"><i style="width:${h.reduce((a,x)=>a+x[1],0)/h.length*100}%"></i></div><span>${h.reduce((a,x)=>a+x[1],0)}/${h.length}</span></div>`:''}).join('')||'<p>You joined after the last puzzle. You’ll be in the next race.</p>'}
+
+/* ---------- drawing ---------- */
+function show(s){if(s!=scr){scr=s;scrollTo(0,0)}for(const i of['home','lobby','race','done'])$(i).hidden=i!=s;$('hero').hidden=s!='home'}
+const boat=c=>`<svg viewBox="0 0 120 86" aria-hidden="true"><path d="M20 84H104" stroke="#fff" stroke-width="3" opacity=".55" stroke-linecap="round"/><path d="M44 66L94 2" stroke="#5b3416" stroke-width="4" stroke-linecap="round"/><path d="M42 64Q50 20 93 3Q76 34 108 56Q74 66 42 64z" fill="${c}" stroke="#04323d" stroke-width="2.5" stroke-linejoin="round"/><path d="M58 60Q64 30 92 5Q76 34 107 56Q80 62 58 60z" fill="#04323d" opacity=".13"/><path d="M27 66V52" stroke="#04323d" stroke-width="9" stroke-linecap="round"/><circle cx="28" cy="41" r="7.5" fill="#8a5230"/><path d="M20 38a8 8 0 0 1 16-1z" fill="#2a1710"/><path d="M32 52L14 78" stroke="#c98b4a" stroke-width="3.5" stroke-linecap="round"/><path d="M3 60Q30 68 62 67Q98 66 117 55Q112 76 92 77H30Q12 76 3 60z" fill="#a4582a"/><path d="M8 66Q32 72 62 71Q96 70 114 63Q108 76 92 77H30Q14 76 8 66z" fill="#6f3617"/></svg>`;
+const DEMO=[[.62,3],[.2,0],[.86,5],[.42,1]].map(([p,c],i)=>({id:'d'+i,p,c,demo:1}));
+function draw(){const home=scr=='home',L=home?DEMO:mates().slice(0,MAX),n=L.length,H=home?480:130+n*25,w=home?92:n>4?54:66;
+ $('sea').style.height=H+'px';const wt=home?250:84;$('water').style.top=wt+'px';document.querySelector('.bg').style.cssText=home?'':'height:84px';
+ $('flag').style.top=wt-26+'px';$('flag').style.height=H-wt+10+'px';$('flag').toggleAttribute('hidden',home);
+ const box=$('boats'),keep=new Set();
+ L.forEach((p,i)=>{const id='bt-'+p.id;keep.add(id);let e=[...box.children].find(x=>x.dataset.k==id);if(!e){e=document.createElement('div');e.dataset.k=id;box.append(e)}
+  if(e.dataset.c!=p.c){e.dataset.c=p.c;e.innerHTML=boat(COL[p.c])+'<span></span>'}
+  const pos=p.demo?p.p:S&&S.ph!='wait'?Math.min(1,scoreOf(p)/(S.n*150)):0,top=home?290+i*36:wt+(i+1)*25+12-w*.72;
+  e.className='boat'+(p.mine?' me':'')+(pos>.5?' far':'');e.style.cssText=`--w:${w}px;--p:${pos};top:${top}px;z-index:${i}`;
+  const s=e.querySelector('span');s.hidden=!!p.demo;const t=p.demo?'':p.nick+(S&&S.ph!='wait'?'  '+scoreOf(p):'');if(s.textContent!=t)s.textContent=t});
+ for(const e of[...box.children])if(!keep.has(e.dataset.k))e.remove();
+ if(scr=='done'){const R=mates().map(p=>({...p,v:scoreOf(p)})).sort((a,b)=>b.v-a.v),tie=R[1]&&R[1].v==R[0].v;
+  $('win').textContent=tie?'A tie for first':R[0].mine?'You won the race':R[0].nick+' wins';
+  const h=R.map(p=>`<li><span>${1+R.filter(x=>x.v>p.v).length}</span><i class="dot" style="--c:${COL[p.c]};border:1px solid #04323d"></i><span>${esc(p.nick)}${p.mine?' (you)':''}</span><span>${p.v}</span></li>`).join('');if($('rank').dataset.h!=h){$('rank').innerHTML=h;$('rank').dataset.h=h}
+  $('again').hidden=$('tolobby').hidden=!me.host;$('donewait').textContent=me.host?'':'The host can start the next race.'}}
+function lobby(){if(scr!='lobby')return;const M=mates(),h=!!me.host;
+ $('lname').textContent=S?S.name:'Finding lobby…';$('bigcode').textContent=solo?'':me.code.toUpperCase();
+ $('lobby').querySelector('.card').hidden=solo;$('lobby').querySelector('.two').style.gridTemplateColumns=solo?'minmax(0,1fr)':'';
+ $('link').hidden=!SITE;$('link').value=SITE+'#join-'+me.code;$('copy').textContent=$('copy').dataset.t||(SITE?'Copy invite link':'Copy code');
+ $('crewh').textContent=solo?'Solo practice':`Crew, ${M.length} of ${MAX}`;
+ const hid=h?null:others().find(p=>p.code==me.code&&p.host)?.id;
+ const c=M.map(p=>`<li><i class="dot" style="--c:${COL[p.c]};border:1px solid var(--line)"></i><b>${esc(p.nick)}</b><span class="hint">${[p.mine?'you':'',(p.mine&&h||p.id==hid)&&!solo?'host':''].filter(Boolean).join(', ')}</span></li>`).join('');if($('crew').dataset.h!=c){$('crew').innerHTML=c;$('crew').dataset.h=c}
+ $('hostset').hidden=!h;$('start').hidden=!h;for(const i of['sname','sopen'])$(i).parentElement.hidden=solo;
+ if(S&&h){for(const o of $('smix').options)if(KS.includes(o.value)&&o.text!=label(o.value,S.lvl))o.text=label(o.value,S.lvl);for(const[i,v]of[['sname',S.name],['sopen',S.open?1:0],['slvl',S.lvl],['sn',S.n],['smix',S.mix]])if(document.activeElement!=$(i))$(i).value=v}
+ $('setline').textContent=S&&!h?`${LV[S.lvl]}, ${S.n} puzzles, ${S.mix=='all'?'all skills':label(S.mix,S.lvl).toLowerCase()}. The host starts the race.`:''}
+function home(){const P=others(),L=P.filter(p=>p.host&&p.code&&p.host.open);
+ const h=L.map(p=>{const n=P.filter(x=>x.code==p.code).length;return`<div class="lob"><div><b>${esc(p.host.name)}</b><span class="hint">${n} of ${MAX} aboard, ${p.host.ph=='wait'?'waiting to start':p.host.ph=='done'?'between races':`on puzzle ${p.host.q+1} of ${p.host.n}`}</span></div><button data-join="${esc(p.code)}" ${n>=MAX?'disabled':''}>${n>=MAX?'Full':'Join'}</button></div>`}).join('')||`<div class="empty"><b>${netState=='off'?'Live lobbies aren’t available on this visit':'No open lobbies right now'}</b><p>${netState=='off'?'The live connection isn’t working. Solo practice still works.':'Create one and set it to “Listed for everyone” to show it here.'}</p></div>`;
+ if($('list').dataset.h!=h){$('list').innerHTML=h;$('list').dataset.h=h}
+ const F={matrix:'triangle',series:'square',memory:'circle',rotate:'cross',logic:'diamond',sums:'circle'};
+ const s=KS.map(k=>{const l=log[k]||[],pc=l.length?Math.round(l.reduce((a,b)=>a+b,0)/l.length*100):0;return`<div class="s"><h3>${K[k][0]}</h3><p>${K[k][1]}</p><div class="meter" style="margin-top:6px"><i style="width:${pc}%"></i></div><span class="hint">${l.length?`${pc}% right, last ${l.length}`:'Not tried yet'}</span></div>`}).join('');if($('skills').dataset.h!=s){$('skills').innerHTML=s;$('skills').dataset.h=s}}
+function sails(){$('sails').innerHTML=COL.map((c,i)=>`<button style="--c:${c};box-shadow:0 0 0 1px var(--line)" data-c="${i}" aria-pressed="${i==me.c}" aria-label="${['Coral','Yellow','White','Violet','Pink','Green','Blue','Orange'][i]} sail"></button>`).join('')}
+function net(){const n=room?new Set(room.peers().filter(p=>p.kind=='viewer').map(p=>p.peer)).size:0;$('net').textContent=netState=='on'?`${Math.max(1,n)} online`:netState=='wait'?'Connecting…':'Solo only'}
+
+/* ---------- clock: hosts move the race on, others step in if the host vanishes ---------- */
+setInterval(()=>{const el=now()-t0;
+ if(me.code&&!S&&room&&room.connected()&&now()-joinT>7000){if(me.back){me.host={...me.back,ep:me.back.ep+1};me.back=null;push();sync()}else leave('That lobby has closed, or the code is wrong.');return}
+ if(me.code&&!S&&!room&&netState=='off'){leave('The live connection isn’t working. You can still practise solo.');return}
+ if(!S)return;
+ if(S.ph=='ask'&&Q){$('clock').firstElementChild.style.width=Math.max(0,100-el/10/Q.lim)+'%';
+  if(me.host){const M=mates().filter(p=>!p.id.startsWith('b')||!solo);if(solo?(picked!=null||el>Q.lim*1000):(el>Q.lim*1000+600||el>400&&M.every(p=>p.s==S.seed&&p.aq>=S.q)))hostSet({ph:'show'})}
+  else if(el>Q.lim*1000&&picked==null)reveal();
+  if(solo)draw()}
+ else if(S.ph=='show'&&me.host&&!solo&&el>SHOW)advance();
+ if(!solo&&!me.host&&room?.connected()){const M=mates(),hp=others().find(p=>p.code==me.code&&p.host),lim=S.ph=='ask'&&Q?Q.lim*1000+9000:S.ph=='show'?SHOW+9000:Infinity;
+  if((!hp&&now()-lastHost>4000||hp&&el>lim)&&M.filter(p=>p.id!=hp?.id)[0]?.mine){me.host={...S,ep:S.ep+1};push();sync()}}
+},250);
+
+/* ---------- controls ---------- */
+$('create').onclick=create;$('solo').onclick=goSolo;$('next').onclick=()=>{if(!S||!me.host||picked==null)return;if(S.ph=='show'||solo&&S.ph=='ask')advance();else if(S.ph=='ask')hostSet({ph:'show'})};
+$('start').onclick=$('again').onclick=()=>me.host&&hostSet({ph:'ask',q:0,seed:seed()});$('tolobby').onclick=()=>me.host&&hostSet({ph:'wait'});
+document.querySelectorAll('.leave').forEach(b=>b.onclick=()=>leave());
+$('codeform').onsubmit=e=>{e.preventDefault();join($('code').value)};
+$('list').onclick=e=>{const c=e.target.dataset.join;if(c)join(c)};
+$('opts').onclick=e=>{const b=e.target.closest('.opt');if(b)answer(+b.dataset.i)};
+addEventListener('keydown',e=>{if(scr=='race'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&'1234'.includes(e.key)&&e.key)answer(+e.key-1)});
+$('sails').onclick=e=>{const c=e.target.dataset.c;if(c==null)return;me.c=+c;store('br-me',{nick:me.nick,c:me.c});for(const b of $('sails').children)b.setAttribute('aria-pressed',b.dataset.c==c);push()};
+$('nick').oninput=()=>{me.nick=clean($('nick').value,16);store('br-me',{nick:me.nick,c:me.c})};$('nick').onchange=push;
+$('sname').onchange=()=>hostSet({name:clean($('sname').value,28)||nick()+'’s lobby'});$('sopen').onchange=()=>hostSet({open:$('sopen').value=='1'});$('slvl').onchange=()=>hostSet({lvl:+$('slvl').value});$('sn').onchange=()=>hostSet({n:+$('sn').value});$('smix').onchange=()=>hostSet({mix:$('smix').value});
+$('copy').onclick=async()=>{const b=$('copy');try{await navigator.clipboard.writeText(SITE?SITE+'#join-'+me.code:me.code.toUpperCase());b.dataset.t='Copied'}catch{b.dataset.t='Copy didn’t work. Select it by hand';$('link').select()}b.textContent=b.dataset.t;setTimeout(()=>{delete b.dataset.t;lobby()},2000)};
+const fromHash=()=>{const m=/^#join-([a-z]{5})$/i.exec(location.hash);if(m)join(m[1])};addEventListener('hashchange',fromHash);
+
+$('smix').innerHTML='<option value="all">All six skills</option>'+KS.map(k=>`<option value="${k}">${K[k][0]}</option>`).join('');
+$('nick').value=me.nick;sails();home();draw();fromHash();
+(async()=>{
+ room=liveRoom;
+ const dead=()=>{netState='off';room=null;net();home();if(me.code&&!solo)leave('The live connection ended. Reload to rejoin.')};
+ room.onConnection(c=>{netState=c?'on':'wait';if(c){lastHost=now();if(me.code&&!S)joinT=now()}net();home()},dead);
+ room.onPeers(()=>{net();sync()});push()})();
+}
+</script>
+</body>
+</html>
